@@ -9,10 +9,19 @@
 #include "particle_burst_2d.h"
 #include "particle_system_2d.h"
 #include "sub_emitter_2d.h"
+#include "particle_system_2d_editor_plugin.h"
+
+#include <godot_cpp/classes/editor_plugin_registration.hpp>
 
 using namespace godot;
 
 void initialize_custom_particles_module(ModuleInitializationLevel p_level) {
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+		// Editor-only: the Play/Pause/Restart/Stop toolbar. Loads automatically, no plugin to enable.
+		GDREGISTER_INTERNAL_CLASS(ParticleSystem2DEditorPlugin);
+		EditorPlugins::add_by_type<ParticleSystem2DEditorPlugin>();
+		return;
+	}
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
@@ -22,6 +31,10 @@ void initialize_custom_particles_module(ModuleInitializationLevel p_level) {
 }
 
 void uninitialize_custom_particles_module(ModuleInitializationLevel p_level) {
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+		EditorPlugins::remove_by_type<ParticleSystem2DEditorPlugin>();
+		return;
+	}
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}

@@ -70,6 +70,17 @@ Copy `addons/custom_particles/` into the project. That's all.
 | Trails | mode **Particles** (one trail per particle) or **Ribbon** (connects particles in spawn order, with ribbon count). Particles mode: ratio, lifetime (fraction of particle life), minimum vertex distance, max points, die with particles, texture (Stretch / Tile), width from particle size or fixed, width over trail, inherit particle color, color over lifetime, color over trail. All trails are one mesh = one draw call, drawn behind the particles |
 | Renderer | texture (aspect kept), alignment Rotation / Velocity. Blend modes: set a `CanvasItemMaterial` on the node's Material |
 
+## Editor preview (like Unity's "Particle Effect" panel)
+
+Select a `ParticleSystem2D` in the 2D editor and it starts playing, together
+with its child particle systems and its sub-emitter targets. The 2D toolbar
+shows **Play/Pause**, **Restart**, **Stop**, an editor-only **Speed**, the
+current **Time** and the **Particles** count. Deselect it and it stops and
+clears. The shape gizmo is only drawn for the selected system.
+Turn on **Editor Always Simulate** on a node to keep it playing in the editor
+even when it isn't selected. This loads with the extension; there's no plugin
+to enable.
+
 ## Script API
 
 ```gdscript

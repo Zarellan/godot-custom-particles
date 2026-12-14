@@ -211,7 +211,9 @@ private:
 	double simulation_speed = 1.0;
 	bool play_on_awake = true;
 	int max_particles = 1000;
-	bool preview_in_editor = true;
+	bool editor_always_simulate = false; // simulate in the editor even when not selected
+	bool editor_selected = false; // set by the editor plugin
+	double editor_speed = 1.0; // editor toolbar playback speed
 	bool auto_random_seed = true;
 	int64_t random_seed = 0;
 
@@ -529,8 +531,13 @@ public:
 	bool get_play_on_awake() const { return play_on_awake; }
 	void set_max_particles(int p_v);
 	int get_max_particles() const { return max_particles; }
-	void set_preview_in_editor(bool p_v);
-	bool get_preview_in_editor() const { return preview_in_editor; }
+	void set_editor_always_simulate(bool p_v);
+	bool get_editor_always_simulate() const { return editor_always_simulate; }
+
+	// Used by the editor toolbar plugin (not exposed to scripts).
+	void editor_set_selected(bool p_selected, bool p_play = true);
+	bool editor_is_selected() const { return editor_selected; }
+	void editor_set_speed(double p_speed) { editor_speed = MAX(0.0, p_speed); }
 	void set_auto_random_seed(bool p_v);
 	bool get_auto_random_seed() const { return auto_random_seed; }
 	void set_random_seed(int64_t p_v);

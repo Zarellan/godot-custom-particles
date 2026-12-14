@@ -121,7 +121,7 @@ ParticleSystem2D::ParticleSystem2D() {
 ParticleSystem2D::~ParticleSystem2D() {}
 
 bool ParticleSystem2D::_is_simulating_here() const {
-	return !Engine::get_singleton()->is_editor_hint() || preview_in_editor;
+	return !Engine::get_singleton()->is_editor_hint() || editor_always_simulate || editor_selected;
 }
 
 void ParticleSystem2D::_notification(int p_what) {
@@ -139,6 +139,9 @@ void ParticleSystem2D::_notification(int p_what) {
 				return;
 			}
 			double dt = MIN(get_process_delta_time(), 0.1) * simulation_speed;
+			if (Engine::get_singleton()->is_editor_hint()) {
+				dt *= editor_speed;
+			}
 			if (dt > 0.0) {
 				_simulate(dt, true);
 			}
@@ -153,7 +156,7 @@ void ParticleSystem2D::_notification(int p_what) {
 			} else if (multimesh.is_valid() && !particles.empty()) {
 				draw_multimesh(multimesh, renderer_texture);
 			}
-			if (shape_show_gizmo && Engine::get_singleton()->is_editor_hint()) {
+			if (shape_show_gizmo && editor_selected && Engine::get_singleton()->is_editor_hint()) {
 				_draw_gizmo();
 			}
 		} break;
@@ -1639,17 +1642,39 @@ void ParticleSystem2D::set_max_particles(int p_v) {
 	}
 }
 
-void ParticleSystem2D::set_preview_in_editor(bool p_v) {
-	preview_in_editor = p_v;
-	if (!Engine::get_singleton()->is_editor_hint() || !is_inside_tree()) {
+void ParticleSystem2D::set_editor_always_simulate(bool p_v) {
+	editor_always_simulate = p_v;
+	if (!Engine::get_singleton()->is_editor_hint() || !is_inside_tree() || editor_selected) {
 		return;
 	}
-	if (preview_in_editor) {
+	if (editor_always_simulate) {
 		if (play_on_awake) {
 			restart();
 		}
 	} else {
 		stop(true);
+	}
+}
+
+// Like Unity: selecting a particle system in the editor plays it, deselecting stops and clears it.
+void ParticleSystem2D::editor_set_selected(bool p_selected, bool p_play) {
+	if (editor_selected == p_selected) {
+		return;
+	}
+	editor_selected = p_selected;
+	if (!Engine::get_singleton()->is_editor_hint() || !is_inside_tree()) {
+		return;
+	}
+	queue_redraw(); // show/hide the shape gizmo
+	if (editor_selected) {
+		if (p_play) {
+			restart();
+		} else {
+			stop(true); // simulate (e.g. as a sub-emitter target) but don't emit by itself
+		}
+	} else if (!editor_always_simulate) {
+		stop(true);
+		editor_speed = 1.0;
 	}
 }
 
@@ -1813,7 +1838,7 @@ void ParticleSystem2D::_validate_property(PropertyInfo &p_property) const {
 #define BIND_PROP(m_type, m_name, ...)                                                               \
 	ClassDB::bind_method(D_METHOD("set_" #m_name, "value"), &ParticleSystem2D::set_##m_name);       \
 	ClassDB::bind_method(D_METHOD("get_" #m_name), &ParticleSystem2D::get_##m_name);                \
-	ADD_PROPERTY(PropertyInfo(m_type, #m_name, ##__VA_ARGS__), "set_" #m_name, "get_" #m_name);
+	ADD_PROPERTY(PropertyInfo(m_type, #m_name, __VA_ARGS__), "set_" #m_name, "get_" #m_name);
 
 void ParticleSystem2D::_bind_methods() {
 	// Playback.
@@ -1841,8 +1866,8 @@ void ParticleSystem2D::_bind_methods() {
 	// Main.
 	ADD_GROUP("Main", "");
 	BIND_PROP(Variant::FLOAT, duration, PROPERTY_HINT_RANGE, "0.05,600,0.01,or_greater,suffix:s");
-	BIND_PROP(Variant::BOOL, looping);
-	BIND_PROP(Variant::BOOL, prewarm);
+	BIND_PROP(Variant::BOOL, looping, PROPERTY_HINT_NONE, "");
+	BIND_PROP(Variant::BOOL, prewarm, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, start_delay_min, PROPERTY_HINT_RANGE, "0,60,0.01,or_greater,suffix:s");
 	BIND_PROP(Variant::FLOAT, start_delay_max, PROPERTY_HINT_RANGE, "0,60,0.01,or_greater,suffix:s");
 	BIND_PROP(Variant::FLOAT, start_lifetime_min, PROPERTY_HINT_RANGE, "0.001,60,0.01,or_greater,suffix:s");
@@ -1853,20 +1878,20 @@ void ParticleSystem2D::_bind_methods() {
 	BIND_PROP(Variant::FLOAT, start_size_max, PROPERTY_HINT_RANGE, "0,512,0.1,or_greater,suffix:px");
 	BIND_PROP(Variant::FLOAT, start_rotation_min, PROPERTY_HINT_RANGE, deg);
 	BIND_PROP(Variant::FLOAT, start_rotation_max, PROPERTY_HINT_RANGE, deg);
-	BIND_PROP(Variant::COLOR, start_color);
+	BIND_PROP(Variant::COLOR, start_color, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::OBJECT, start_color_random, PROPERTY_HINT_RESOURCE_TYPE, "Gradient");
 	BIND_PROP(Variant::FLOAT, gravity_modifier, PROPERTY_HINT_RANGE, "-10,10,0.01,or_less,or_greater");
 	BIND_PROP(Variant::INT, simulation_space, PROPERTY_HINT_ENUM, "Local,World");
 	BIND_PROP(Variant::FLOAT, simulation_speed, PROPERTY_HINT_RANGE, "0,10,0.01,or_greater");
-	BIND_PROP(Variant::BOOL, play_on_awake);
+	BIND_PROP(Variant::BOOL, play_on_awake, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, max_particles, PROPERTY_HINT_RANGE, "1,100000,1,or_greater");
-	BIND_PROP(Variant::BOOL, preview_in_editor);
-	BIND_PROP(Variant::BOOL, auto_random_seed);
-	BIND_PROP(Variant::INT, random_seed);
+	BIND_PROP(Variant::BOOL, editor_always_simulate, PROPERTY_HINT_NONE, "");
+	BIND_PROP(Variant::BOOL, auto_random_seed, PROPERTY_HINT_NONE, "");
+	BIND_PROP(Variant::INT, random_seed, PROPERTY_HINT_NONE, "");
 
 	// Emission.
 	ADD_GROUP("Emission", "emission_");
-	BIND_PROP(Variant::BOOL, emission_enabled);
+	BIND_PROP(Variant::BOOL, emission_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, emission_rate_over_time, PROPERTY_HINT_RANGE, "0,1000,0.1,or_greater");
 	BIND_PROP(Variant::FLOAT, emission_rate_over_distance, PROPERTY_HINT_RANGE, "0,10,0.001,or_greater,suffix:/px");
 	BIND_PROP(Variant::ARRAY, emission_bursts, PROPERTY_HINT_TYPE_STRING,
@@ -1874,7 +1899,7 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Shape.
 	ADD_GROUP("Shape", "shape_");
-	BIND_PROP(Variant::BOOL, shape_enabled);
+	BIND_PROP(Variant::BOOL, shape_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, shape_type, PROPERTY_HINT_ENUM, "Point,Circle,Rectangle,Edge");
 	BIND_PROP(Variant::FLOAT, shape_radius, PROPERTY_HINT_RANGE, "0,1000,0.1,or_greater,suffix:px");
 	BIND_PROP(Variant::FLOAT, shape_radius_thickness, PROPERTY_HINT_RANGE, "0,1,0.01");
@@ -1886,14 +1911,14 @@ void ParticleSystem2D::_bind_methods() {
 	BIND_PROP(Variant::INT, shape_direction_mode, PROPERTY_HINT_ENUM, "Fixed,Outward,Random");
 	BIND_PROP(Variant::FLOAT, shape_direction, PROPERTY_HINT_RANGE, deg);
 	BIND_PROP(Variant::FLOAT, shape_spread, PROPERTY_HINT_RANGE, "0,180,0.1,degrees");
-	BIND_PROP(Variant::BOOL, shape_show_gizmo);
+	BIND_PROP(Variant::BOOL, shape_show_gizmo, PROPERTY_HINT_NONE, "");
 
 	const String curve = "Curve";
 	const String space = "Local,World";
 
 	// Velocity over lifetime.
 	ADD_GROUP("Velocity Over Lifetime", "velocity_over_lifetime_");
-	BIND_PROP(Variant::BOOL, velocity_over_lifetime_enabled);
+	BIND_PROP(Variant::BOOL, velocity_over_lifetime_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::VECTOR2, velocity_over_lifetime_linear_min, PROPERTY_HINT_NONE, "suffix:px/s");
 	BIND_PROP(Variant::VECTOR2, velocity_over_lifetime_linear_max, PROPERTY_HINT_NONE, "suffix:px/s");
 	BIND_PROP(Variant::OBJECT, velocity_over_lifetime_linear_curve_x, PROPERTY_HINT_RESOURCE_TYPE, curve);
@@ -1911,22 +1936,22 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Limit velocity over lifetime.
 	ADD_GROUP("Limit Velocity Over Lifetime", "limit_velocity_over_lifetime_");
-	BIND_PROP(Variant::BOOL, limit_velocity_over_lifetime_enabled);
+	BIND_PROP(Variant::BOOL, limit_velocity_over_lifetime_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, limit_velocity_over_lifetime_speed, PROPERTY_HINT_RANGE, "0,5000,0.1,or_greater,suffix:px/s");
 	BIND_PROP(Variant::OBJECT, limit_velocity_over_lifetime_speed_curve, PROPERTY_HINT_RESOURCE_TYPE, curve);
 	BIND_PROP(Variant::FLOAT, limit_velocity_over_lifetime_dampen, PROPERTY_HINT_RANGE, "0,1,0.001");
 	BIND_PROP(Variant::FLOAT, limit_velocity_over_lifetime_drag, PROPERTY_HINT_RANGE, "0,20,0.0001,or_greater");
 	BIND_PROP(Variant::OBJECT, limit_velocity_over_lifetime_drag_curve, PROPERTY_HINT_RESOURCE_TYPE, curve);
-	BIND_PROP(Variant::BOOL, limit_velocity_over_lifetime_multiply_drag_by_velocity);
+	BIND_PROP(Variant::BOOL, limit_velocity_over_lifetime_multiply_drag_by_velocity, PROPERTY_HINT_NONE, "");
 
 	// Inherit velocity.
 	ADD_GROUP("Inherit Velocity", "inherit_velocity_");
-	BIND_PROP(Variant::BOOL, inherit_velocity_enabled);
+	BIND_PROP(Variant::BOOL, inherit_velocity_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, inherit_velocity_multiplier, PROPERTY_HINT_RANGE, "-5,5,0.01,or_less,or_greater");
 
 	// Force over lifetime.
 	ADD_GROUP("Force Over Lifetime", "force_over_lifetime_");
-	BIND_PROP(Variant::BOOL, force_over_lifetime_enabled);
+	BIND_PROP(Variant::BOOL, force_over_lifetime_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::VECTOR2, force_over_lifetime_min, PROPERTY_HINT_NONE, "suffix:px/s²");
 	BIND_PROP(Variant::VECTOR2, force_over_lifetime_max, PROPERTY_HINT_NONE, "suffix:px/s²");
 	BIND_PROP(Variant::OBJECT, force_over_lifetime_curve_x, PROPERTY_HINT_RESOURCE_TYPE, curve);
@@ -1935,24 +1960,24 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Color over lifetime.
 	ADD_GROUP("Color Over Lifetime", "color_over_lifetime_");
-	BIND_PROP(Variant::BOOL, color_over_lifetime_enabled);
+	BIND_PROP(Variant::BOOL, color_over_lifetime_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::OBJECT, color_over_lifetime_gradient, PROPERTY_HINT_RESOURCE_TYPE, "Gradient");
 
 	// Size over lifetime.
 	ADD_GROUP("Size Over Lifetime", "size_over_lifetime_");
-	BIND_PROP(Variant::BOOL, size_over_lifetime_enabled);
+	BIND_PROP(Variant::BOOL, size_over_lifetime_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::OBJECT, size_over_lifetime_curve, PROPERTY_HINT_RESOURCE_TYPE, "Curve");
 
 	// Rotation over lifetime.
 	ADD_GROUP("Rotation Over Lifetime", "rotation_over_lifetime_");
-	BIND_PROP(Variant::BOOL, rotation_over_lifetime_enabled);
+	BIND_PROP(Variant::BOOL, rotation_over_lifetime_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, rotation_over_lifetime_angular_velocity_min, PROPERTY_HINT_RANGE, "-1440,1440,0.1,or_less,or_greater,suffix:°/s");
 	BIND_PROP(Variant::FLOAT, rotation_over_lifetime_angular_velocity_max, PROPERTY_HINT_RANGE, "-1440,1440,0.1,or_less,or_greater,suffix:°/s");
 	BIND_PROP(Variant::OBJECT, rotation_over_lifetime_curve, PROPERTY_HINT_RESOURCE_TYPE, curve);
 
 	// Noise.
 	ADD_GROUP("Noise", "noise_");
-	BIND_PROP(Variant::BOOL, noise_enabled);
+	BIND_PROP(Variant::BOOL, noise_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, noise_strength, PROPERTY_HINT_RANGE, "0,2000,0.1,or_greater,suffix:px/s");
 	BIND_PROP(Variant::OBJECT, noise_strength_curve, PROPERTY_HINT_RESOURCE_TYPE, curve);
 	BIND_PROP(Variant::FLOAT, noise_frequency, PROPERTY_HINT_RANGE, "0.0001,1,0.0001,or_greater");
@@ -1966,13 +1991,13 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Collision.
 	ADD_GROUP("Collision", "collision_");
-	BIND_PROP(Variant::BOOL, collision_enabled);
+	BIND_PROP(Variant::BOOL, collision_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, collision_type, PROPERTY_HINT_ENUM, "Planes,World");
 	BIND_PROP(Variant::ARRAY, collision_planes, PROPERTY_HINT_TYPE_STRING,
 			String::num_int64(Variant::NODE_PATH) + "/" + String::num_int64(PROPERTY_HINT_NODE_PATH_VALID_TYPES) + ":Node2D");
 	BIND_PROP(Variant::INT, collision_mask, PROPERTY_HINT_LAYERS_2D_PHYSICS);
-	BIND_PROP(Variant::BOOL, collision_collide_with_bodies);
-	BIND_PROP(Variant::BOOL, collision_collide_with_areas);
+	BIND_PROP(Variant::BOOL, collision_collide_with_bodies, PROPERTY_HINT_NONE, "");
+	BIND_PROP(Variant::BOOL, collision_collide_with_areas, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, collision_quality, PROPERTY_HINT_ENUM, "High,Medium,Low");
 	BIND_PROP(Variant::FLOAT, collision_dampen, PROPERTY_HINT_RANGE, "0,1,0.01");
 	BIND_PROP(Variant::FLOAT, collision_bounce, PROPERTY_HINT_RANGE, "0,2,0.01");
@@ -1983,7 +2008,7 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Triggers.
 	ADD_GROUP("Triggers", "triggers_");
-	BIND_PROP(Variant::BOOL, triggers_enabled);
+	BIND_PROP(Variant::BOOL, triggers_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::ARRAY, triggers_zones, PROPERTY_HINT_TYPE_STRING,
 			String::num_int64(Variant::NODE_PATH) + "/" + String::num_int64(PROPERTY_HINT_NODE_PATH_VALID_TYPES) + ":Node2D");
 	const String actions = "Ignore,Kill,Callback";
@@ -1995,8 +2020,8 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Events.
 	ADD_GROUP("Events", "events_");
-	BIND_PROP(Variant::BOOL, events_send_collision);
-	BIND_PROP(Variant::BOOL, events_send_death);
+	BIND_PROP(Variant::BOOL, events_send_collision, PROPERTY_HINT_NONE, "");
+	BIND_PROP(Variant::BOOL, events_send_death, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, events_max_per_frame, PROPERTY_HINT_RANGE, "0,10000,1,or_greater");
 
 	// Sub emitters.
@@ -2007,11 +2032,11 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Texture sheet animation.
 	ADD_GROUP("Texture Sheet Animation", "texture_sheet_");
-	BIND_PROP(Variant::BOOL, texture_sheet_enabled);
+	BIND_PROP(Variant::BOOL, texture_sheet_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, texture_sheet_tiles_x, PROPERTY_HINT_RANGE, "1,64,1,or_greater");
 	BIND_PROP(Variant::INT, texture_sheet_tiles_y, PROPERTY_HINT_RANGE, "1,64,1,or_greater");
 	BIND_PROP(Variant::INT, texture_sheet_mode, PROPERTY_HINT_ENUM, "Whole Sheet,Single Row");
-	BIND_PROP(Variant::BOOL, texture_sheet_random_row);
+	BIND_PROP(Variant::BOOL, texture_sheet_random_row, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, texture_sheet_row, PROPERTY_HINT_RANGE, "0,64,1,or_greater");
 	BIND_PROP(Variant::INT, texture_sheet_time_mode, PROPERTY_HINT_ENUM, "Lifetime,FPS");
 	BIND_PROP(Variant::OBJECT, texture_sheet_frame_over_time, PROPERTY_HINT_RESOURCE_TYPE, curve);
@@ -2022,21 +2047,21 @@ void ParticleSystem2D::_bind_methods() {
 
 	// Trails.
 	ADD_GROUP("Trails", "trails_");
-	BIND_PROP(Variant::BOOL, trails_enabled);
+	BIND_PROP(Variant::BOOL, trails_enabled, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::INT, trails_mode, PROPERTY_HINT_ENUM, "Particles,Ribbon");
 	BIND_PROP(Variant::INT, trails_ribbon_count, PROPERTY_HINT_RANGE, "1,64,1,or_greater");
 	BIND_PROP(Variant::FLOAT, trails_ratio, PROPERTY_HINT_RANGE, "0,1,0.01");
 	BIND_PROP(Variant::FLOAT, trails_lifetime, PROPERTY_HINT_RANGE, "0,1,0.01");
 	BIND_PROP(Variant::FLOAT, trails_minimum_vertex_distance, PROPERTY_HINT_RANGE, "0,100,0.1,or_greater,suffix:px");
 	BIND_PROP(Variant::INT, trails_max_points, PROPERTY_HINT_RANGE, "2,1000,1");
-	BIND_PROP(Variant::BOOL, trails_die_with_particles);
+	BIND_PROP(Variant::BOOL, trails_die_with_particles, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::OBJECT, trails_texture, PROPERTY_HINT_RESOURCE_TYPE, "Texture2D");
 	BIND_PROP(Variant::INT, trails_texture_mode, PROPERTY_HINT_ENUM, "Stretch,Tile");
 	BIND_PROP(Variant::FLOAT, trails_tile_length, PROPERTY_HINT_RANGE, "1,1000,0.1,or_greater,suffix:px");
-	BIND_PROP(Variant::BOOL, trails_size_affects_width);
+	BIND_PROP(Variant::BOOL, trails_size_affects_width, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::FLOAT, trails_width, PROPERTY_HINT_RANGE, "0,256,0.1,or_greater,suffix:px");
 	BIND_PROP(Variant::OBJECT, trails_width_over_trail, PROPERTY_HINT_RESOURCE_TYPE, curve);
-	BIND_PROP(Variant::BOOL, trails_inherit_particle_color);
+	BIND_PROP(Variant::BOOL, trails_inherit_particle_color, PROPERTY_HINT_NONE, "");
 	BIND_PROP(Variant::OBJECT, trails_color_over_lifetime, PROPERTY_HINT_RESOURCE_TYPE, "Gradient");
 	BIND_PROP(Variant::OBJECT, trails_color_over_trail, PROPERTY_HINT_RESOURCE_TYPE, "Gradient");
 

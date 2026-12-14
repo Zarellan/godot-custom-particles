@@ -17,11 +17,12 @@ jobs:
       matrix:
         include:
           - { name: windows-x86_64, os: windows-latest, platform: windows, arch: x86_64 }
-          - { name: linux-x86_64, os: ubuntu-22.04, platform: linux, arch: x86_64 }
+          - { name: linux-x86_64, os: ubuntu-24.04, platform: linux, arch: x86_64 }
           - { name: macos, os: macos-latest, platform: macos, arch: universal }
-          - { name: android-arm64, os: ubuntu-22.04, platform: android, arch: arm64 }
-          - { name: android-x86_64, os: ubuntu-22.04, platform: android, arch: x86_64 }
-          - { name: web, os: ubuntu-22.04, platform: web, arch: wasm32 }
+          - { name: android-arm64, os: ubuntu-24.04, platform: android, arch: arm64 }
+          - { name: android-arm32, os: ubuntu-24.04, platform: android, arch: arm32 }
+          - { name: android-x86_64, os: ubuntu-24.04, platform: android, arch: x86_64 }
+          - { name: web, os: ubuntu-24.04, platform: web, arch: wasm32 }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
 
