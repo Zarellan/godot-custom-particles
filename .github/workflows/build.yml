@@ -37,24 +37,23 @@ jobs:
       - name: Install SCons
         run: python -m pip install scons
 
+      # Same toolchain versions godot-cpp 10.0.1 uses in its own CI (Godot 4.8).
       - name: Set up Emscripten (web)
         if: matrix.platform == 'web'
-        uses: mymindstorm/setup-emsdk@v14
+        uses: emscripten-core/setup-emsdk@v16
         with:
-          version: 3.1.64
+          version: 4.0.11
+          no-cache: true
 
       - name: Set up Android NDK (android)
         if: matrix.platform == 'android'
         uses: nttld/setup-ndk@v1
-        id: ndk
         with:
           ndk-version: r28b
+          link-to-sdk: true
 
       - name: Build debug + release
         shell: bash
-        env:
-          ANDROID_HOME: ${{ steps.ndk.outputs.ndk-path }}
-          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           EXTRA="out=bin/"
           if [ "${{ matrix.platform }}" = "web" ]; then
@@ -69,7 +68,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bin-${{ matrix.name }}
-          path: bin/*
+          path: |
+            bin/**
+            !bin/**/*.lib
+            !bin/**/*.exp
+            !bin/**/*.pdb
           if-no-files-found: error
 
   merge:
