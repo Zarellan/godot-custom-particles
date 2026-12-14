@@ -1,0 +1,8 @@
+*.os
+*.o
+*.obj
+.sconsign.dblite
+bin/
+*.pdb
+*.exp
+*.lib
